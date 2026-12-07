@@ -33,8 +33,13 @@ object Shell {
 
     fun rootAvailable(): Boolean = runCatching {
         val proc = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
+        // 必须先等进程结束再读，否则 su 等待授权时会卡在 readText()
+        val finished = proc.waitFor(5, TimeUnit.SECONDS)
+        if (!finished) {
+            runCatching { proc.destroy() }
+            return false
+        }
         val out = proc.inputStream.bufferedReader().readText()
-        proc.waitFor(4, TimeUnit.SECONDS)
         proc.exitValue() == 0 && out.contains("uid=0")
     }.getOrDefault(false)
 

@@ -44,10 +44,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.miniplay.toolkit.core.BackendKind
+import dev.miniplay.toolkit.core.ShizukuBridge
+import dev.miniplay.toolkit.ui.EditorScreen
 import dev.miniplay.toolkit.ui.FilesScreen
 import dev.miniplay.toolkit.ui.HomeScreen
 import dev.miniplay.toolkit.ui.MapScreen
@@ -82,6 +85,7 @@ fun ToolkitApp(onRequestShizuku: () -> Unit) {
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var prefer by rememberSaveable { mutableStateOf(BackendKind.NONE.name) }
+    var shizukuTick by remember { mutableIntStateOf(0) }
 
     val transition = rememberInfiniteTransition(label = "aurora")
     val phase by transition.animateFloat(
@@ -96,6 +100,40 @@ fun ToolkitApp(onRequestShizuku: () -> Unit) {
 
     LaunchedEffect(Unit) {
         state.detect(BackendKind.valueOf(prefer))
+    }
+
+    LaunchedEffect(Unit) {
+        ShizukuBridge.init { shizukuTick++ }
+    }
+
+    val toast = state.toast
+    LaunchedEffect(toast) {
+        if (toast != null) {
+            delay(2400)
+            state.toast = null
+        }
+    }
+
+    val editing = state.editing
+    if (editing != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MiuixTheme.colorScheme.background),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+            ) {
+                EditorScreen(
+                    state = state,
+                    entry = editing,
+                    onClose = { state.editing = null },
+                )
+            }
+        }
+        return
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -116,6 +154,7 @@ fun ToolkitApp(onRequestShizuku: () -> Unit) {
                 TabContent(
                     tab = tab,
                     state = state,
+                    shizukuTick = shizukuTick,
                     prefer = BackendKind.valueOf(prefer),
                     onPreferChange = { kind ->
                         prefer = kind.name
@@ -147,6 +186,28 @@ fun ToolkitApp(onRequestShizuku: () -> Unit) {
                     .navigationBarsPadding()
                     .height(10.dp),
             )
+        }
+
+        if (toast != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = 150.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Text(
+                    text = toast,
+                    modifier = Modifier
+                        .liquid(
+                            backdrop = backdrop,
+                            shape = RoundedCornerShape(22.dp),
+                            blurRadius = 10.dp,
+                            tint = MiuixTheme.colorScheme.surface.copy(alpha = 0.10f),
+                        )
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    style = MiuixTheme.textStyles.footnote1,
+                )
+            }
         }
     }
 }
@@ -300,6 +361,7 @@ private fun NavItem(
 private fun TabContent(
     tab: Int,
     state: ToolkitState,
+    shizukuTick: Int,
     prefer: BackendKind,
     onPreferChange: (BackendKind) -> Unit,
     onRequestShizuku: () -> Unit,
@@ -327,6 +389,7 @@ private fun TabContent(
         when (tab) {
             0 -> HomeScreen(
                 state = state,
+                shizukuTick = shizukuTick,
                 onRequestShizuku = onRequestShizuku,
                 onOpenFiles = onOpenFiles,
             )

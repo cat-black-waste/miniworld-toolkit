@@ -4,22 +4,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * 迷你世界地图目录扫描。
+ * 迷你世界地图目录扫描。目录布局 `.../files/miniplay/data/w<owid>/`。
  *
- * 目录布局：`.../files/miniplay/data/w<owid>/`
- * 已经确认的子结构（docs/UGC.md、docs/FORMATS.md）：
- * - `mods/`            地图插件库，`list_manifest.json` 记录启用顺序
- * - `modpkg/`          编辑器工作副本
- * - `wdesc.fb`         存档描述（地图名 / 作者 / 版本 / uuid / 简介）
- * - `*.r`              区块存档，4096 字节分页
+ * 扫描只跑一次 shell：du 拿大小、find 拿 .r、ls 拿 mods/cover、循环 head 拿 wdesc.fb，
+ * 避免每个目录都 fork 一组进程。
  *
- * `.r` 记录布局：
- * - 第 0 页：32x32 = 1024 个 u32 区块索引，非 0 表示该区块有存档
- * - 第 1 页：第二元数据表，原始文档标注为用途待确认
- * - 第 2 页起：区块记录，按页对齐
- *     记录头 = u32 payload_size + u32 flags
- *     flags 高 4 位 = 压缩类型（0x2 引擎自研 / 0x3 zstd）
- *     flags 低 28 位 = 解压后大小
+ * `.r` 布局：4096 字节/页；第 0 页 32x32 区块索引；第 2 页起为记录
+ * （u32 payload_size + u32 flags，flags 高 4 位压缩类型 2/3，低 28 位解压后大小）。
  */
 object MapScanner {
 
@@ -34,12 +25,15 @@ object MapScanner {
 
     data class MapFolder(
         val id: String,
-        val name: String,
+        val dirName: String,
         val path: String,
         val sizeBytes: Long,
         val rCount: Int,
         val hasMods: Boolean,
-        val hasDesc: Boolean,
+        val coverPath: String?,
+        val name: String?,
+        val author: String?,
+        val version: String?,
     )
 
     data class MapFile(
@@ -61,41 +55,85 @@ object MapScanner {
         val truncated: Boolean,
     )
 
-    /** 扫描 data 下的 w<owid> 目录。 */
     fun scan(dataDir: String): List<MapFolder> {
         if (dataDir.isBlank()) return emptyList()
+        val quoted = Shell.quote(dataDir)
         val cmd = buildString {
-            append("for d in ").append(Shell.quote(dataDir)).append("/w*; do ")
-            append("[ -d \"\$d\" ] || continue; ")
-            append("n=\${d##*/}; id=\${n#w}; ")
-            append("sz=\$(du -sk \"\$d\" 2>/dev/null | awk '{print \$1}'); ")
-            append("rc=\$(find \"\$d\" -maxdepth 1 -type f -name '*.r' 2>/dev/null | wc -l); ")
-            append("mc=0; [ -d \"\$d/mods\" ] && mc=1; ")
-            append("dc=0; [ -f \"\$d/wdesc.fb\" ] && dc=1; ")
-            append("echo \"\$id|\$sz|\$rc|\$mc|\$dc|\$n|\$d\"; ")
+            append("cd ").append(quoted).append(" 2>/dev/null || exit 1; ")
+            append("echo '##du'; du -sk w* 2>/dev/null; ")
+            append("echo '##r'; find . -maxdepth 2 -type f -name '*.r' 2>/dev/null; ")
+            append("echo '##mods'; ls -d w*/mods 2>/dev/null; ")
+            append("echo '##cover'; ls w*/cover.* 2>/dev/null; ")
+            append("echo '##desc'; for f in w*/wdesc.fb; do ")
+            append("[ -f \"\$f\" ] && { echo \"@@\$f\"; head -c 16384 \"\$f\" | base64; }; ")
             append("done")
         }
         val result = Shell.exec(cmd, 60_000)
-        if (!result.ok) return emptyList()
-        return result.output.lineSequence()
-            .mapNotNull { line ->
-                val p = line.split('|', limit = 7)
-                if (p.size != 7) return@mapNotNull null
-                MapFolder(
-                    id = p[0].ifBlank { p[5].removePrefix("w") },
-                    name = p[5],
-                    path = p[6],
-                    sizeBytes = (p[1].toLongOrNull() ?: 0L) * 1024L,
-                    rCount = p[2].toIntOrNull() ?: 0,
-                    hasMods = p[3] == "1",
-                    hasDesc = p[4] == "1",
-                )
+        if (!result.ok && result.output.isBlank()) return emptyList()
+
+        val sections = HashMap<String, StringBuilder>()
+        var current = ""
+        for (line in result.output.lineSequence()) {
+            when {
+                line.startsWith("##") -> {
+                    current = line.removePrefix("##")
+                    sections.getOrPut(current) { StringBuilder() }
+                }
+
+                line.startsWith("@@") -> {
+                    current = "desc:" + line.removePrefix("@@")
+                    sections.getOrPut(current) { StringBuilder() }
+                }
+
+                else -> sections[current]?.append(line)
             }
-            .sortedByDescending { it.sizeBytes }
-            .toList()
+        }
+
+        val sizes = HashMap<String, Long>()
+        sections["du"]?.lineSequence()?.forEach { line ->
+            val tab = line.indexOf('\t')
+            if (tab > 0) {
+                val size = line.substring(0, tab).trim().toLongOrNull() ?: 0L
+                val name = line.substring(tab + 1).trim()
+                if (name.startsWith("w")) sizes[name] = size * 1024L
+            }
+        }
+
+        val rCounts = HashMap<String, Int>()
+        sections["r"]?.lineSequence()?.forEach { line ->
+            val trimmed = line.trim().removePrefix("./")
+            val dir = trimmed.substringBefore('/')
+            if (dir.startsWith("w")) rCounts[dir] = (rCounts[dir] ?: 0) + 1
+        }
+
+        val mods = sections["mods"]?.lines()?.map { it.trim().substringBefore('/') }?.toSet().orEmpty()
+        val covers = sections["cover"]?.lines()?.associate { it.trim().substringBefore('/') to it.trim() }.orEmpty()
+
+        val descs = HashMap<String, MapMeta.Desc>()
+        for ((key, value) in sections) {
+            if (!key.startsWith("desc:")) continue
+            val dir = key.removePrefix("desc:").substringBefore('/')
+            val bytes = Codec.mwDecode(value.toString()) ?: continue
+            MapMeta.parseDesc(bytes)?.let { descs[dir] = it }
+        }
+
+        return sizes.map { (dir, size) ->
+            val desc = descs[dir]
+            MapFolder(
+                id = dir.removePrefix("w"),
+                dirName = dir,
+                path = "$dataDir/$dir",
+                sizeBytes = size,
+                rCount = rCounts[dir] ?: 0,
+                hasMods = mods.contains(dir),
+                coverPath = covers[dir]?.let { "$dataDir/$it" },
+                name = desc?.name,
+                author = desc?.author,
+                version = desc?.version,
+            )
+        }.sortedByDescending { it.sizeBytes }
     }
 
-    /** 取地图目录里体积最大的 .r，作为主存档。 */
     fun largestR(folder: MapFolder): MapFile? {
         val cmd = "find ${Shell.quote(folder.path)} -maxdepth 1 -type f -name '*.r' " +
             "-exec stat -c '%s|%Y|%n' {} \\; 2>/dev/null | sort -t'|' -k1 -n | tail -n 1"
@@ -111,6 +149,23 @@ object MapScanner {
             size = p[0].toLongOrNull() ?: 0L,
             mtime = (p[1].toLongOrNull() ?: 0L) * 1000L,
         )
+    }
+
+    /** 列表缩略图用：只读主 .r 的第一页索引表。 */
+    fun quickMask(folder: MapFolder): BooleanArray? {
+        val main = largestR(folder) ?: return null
+        val head = Shell.readHead(main.path, 8192) ?: return null
+        return parseMask(head)
+    }
+
+    fun parseMask(bytes: ByteArray): BooleanArray {
+        val mask = BooleanArray(CHUNK_COUNT)
+        if (bytes.size < PAGE) return mask
+        val head = ByteBuffer.wrap(bytes, 0, PAGE).order(ByteOrder.LITTLE_ENDIAN)
+        for (index in 0 until CHUNK_COUNT) {
+            if (head.getInt(index * 4) != 0) mask[index] = true
+        }
+        return mask
     }
 
     fun info(file: MapFile): Info? {

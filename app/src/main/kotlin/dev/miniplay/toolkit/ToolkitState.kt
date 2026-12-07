@@ -22,6 +22,7 @@ class ToolkitState {
     var busy by mutableStateOf(false)
     var toast by mutableStateOf<String?>(null)
     var scriptSubDir by mutableStateOf("")
+    var editing by mutableStateOf<MiniWorld.Entry?>(null)
 
     suspend fun detect(prefer: BackendKind = BackendKind.NONE) {
         detecting = true

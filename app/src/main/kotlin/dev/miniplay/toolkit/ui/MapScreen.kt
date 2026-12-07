@@ -1,6 +1,8 @@
 package dev.miniplay.toolkit.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,10 +21,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import dev.miniplay.toolkit.ToolkitState
 import dev.miniplay.toolkit.core.MapScanner
@@ -122,23 +132,8 @@ fun MapScreen(state: ToolkitState) {
                         if (index > 0) {
                             HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
                         }
-                        BasicComponent(
-                            title = "w${folder.id}",
-                            summary = buildString {
-                                append(MiniWorld.humanSize(folder.sizeBytes))
-                                append(" · ")
-                                append(folder.rCount)
-                                append(" 个 .r")
-                                if (folder.hasMods) append(" · 插件")
-                                if (folder.hasDesc) append(" · 描述")
-                            },
-                            startAction = {
-                                Icon(
-                                    imageVector = MiuixIcons.MapAlbum,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            },
+                        MapRow(
+                            folder = folder,
                             onClick = {
                                 scope.launch {
                                     selected = folder
@@ -190,7 +185,7 @@ private fun MapDetail(
             }
         }
 
-        item { SmallTitle("w${folder.id}") }
+        item { SmallTitle(folder.name ?: "w${folder.id}") }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -360,4 +355,110 @@ internal fun FormatParameterCard() {
 @Composable
 private fun ParamRow(title: String, summary: String) {
     BasicComponent(title = title, summary = summary)
+}
+
+
+@Composable
+private fun MapRow(
+    folder: MapScanner.MapFolder,
+    onClick: () -> Unit,
+) {
+    var mask by remember(folder.path) { mutableStateOf<BooleanArray?>(null) }
+    var cover by remember(folder.path) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(folder.path) {
+        withContext(Dispatchers.IO) {
+            cover = loadCoverBitmap(folder.coverPath)
+            if (cover == null) {
+                mask = MapScanner.quickMask(folder)
+            }
+        }
+    }
+
+    BasicComponent(
+        title = folder.name ?: "w${folder.id}",
+        summary = buildString {
+            if (!folder.author.isNullOrBlank()) {
+                append(folder.author)
+                append(" · ")
+            }
+            if (!folder.version.isNullOrBlank()) {
+                append("v")
+                append(folder.version)
+                append(" · ")
+            }
+            append(MiniWorld.humanSize(folder.sizeBytes))
+            append(" · ")
+            append(folder.rCount)
+            append(" 个 .r")
+            if (folder.hasMods) append(" · 插件")
+        },
+        startAction = {
+            MapThumbnail(cover = cover, mask = mask)
+        },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun MapThumbnail(cover: ImageBitmap?, mask: BooleanArray?) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(shape)
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        if (cover != null) {
+            Image(
+                bitmap = cover,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(shape),
+            )
+        } else if (mask != null) {
+            MiniChunkGrid(mask, Modifier.size(44.dp))
+        } else {
+            Icon(
+                imageVector = MiuixIcons.MapAlbum,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniChunkGrid(mask: BooleanArray, modifier: Modifier = Modifier) {
+    val accent = MiuixTheme.colorScheme.primary
+    val empty = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f)
+    Canvas(modifier = modifier) {
+        val cell = size.minDimension / 32f
+        for (index in 0 until 1024) {
+            if (!mask.getOrElse(index) { false }) continue
+            val x = index % 32
+            val y = index / 32
+            drawRect(
+                color = accent,
+                topLeft = Offset(x * cell, y * cell),
+                size = Size(cell, cell),
+            )
+        }
+        if (mask.count { it } == 0) {
+            drawRect(color = empty, size = size)
+        }
+    }
+}
+
+private fun loadCoverBitmap(path: String?): ImageBitmap? {
+    if (path.isNullOrBlank()) return null
+    val bytes = Shell.readHead(path, 2 * 1024 * 1024) ?: return null
+    return runCatching {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }.getOrNull()
 }

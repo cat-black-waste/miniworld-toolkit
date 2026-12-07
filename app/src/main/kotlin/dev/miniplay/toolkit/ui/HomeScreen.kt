@@ -1,5 +1,6 @@
 package dev.miniplay.toolkit.ui
 
+import android.content.Intent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,10 +19,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.miniplay.toolkit.ToolkitState
 import dev.miniplay.toolkit.core.BackendKind
-import dev.miniplay.toolkit.core.Shell
+import dev.miniplay.toolkit.core.ShizukuBridge
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -41,10 +43,24 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 @Composable
 fun HomeScreen(
     state: ToolkitState,
+    shizukuTick: Int,
     onRequestShizuku: () -> Unit,
     onOpenFiles: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val shizukuState = remember(shizukuTick) { ShizukuBridge.state(context) }
+
+    fun openShizuku() {
+        val intent = context.packageManager.getLaunchIntentForPackage(ShizukuBridge.PACKAGE)
+        if (intent == null) {
+            state.notify("未安装 Shizuku，请先安装并启动服务")
+        } else {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+                .onFailure { state.notify("无法打开 Shizuku") }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -91,27 +107,42 @@ fun HomeScreen(
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 BasicComponent(
-                    title = "重新检测",
-                    summary = "自动选择：Root 优先，其次是 Shizuku",
-                    onClick = { scope.launch { state.detect(BackendKind.NONE) } },
-                    endActions = {
-                        Icon(imageVector = MiuixIcons.Refresh, contentDescription = null)
+                    title = "Shizuku",
+                    summary = when (shizukuState) {
+                        ShizukuBridge.State.NOT_INSTALLED -> "未安装，点击打开安装页"
+                        ShizukuBridge.State.NOT_RUNNING -> "已安装，服务未启动"
+                        ShizukuBridge.State.NO_PERMISSION -> "服务运行中，等待授权"
+                        ShizukuBridge.State.GRANTED -> "已授权，可读写 Android/data"
                     },
-                )
-                HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                BasicComponent(
-                    title = "请求 Shizuku 授权",
-                    summary = if (Shell.shizukuRunning()) {
-                        "Shizuku 服务正在运行"
-                    } else {
-                        "需要先在设备上启动 Shizuku"
+                    onClick = {
+                        when (shizukuState) {
+                            ShizukuBridge.State.NOT_INSTALLED -> openShizuku()
+                            ShizukuBridge.State.NOT_RUNNING -> openShizuku()
+                            ShizukuBridge.State.NO_PERMISSION -> onRequestShizuku()
+                            ShizukuBridge.State.GRANTED -> Unit
+                        }
                     },
-                    onClick = onRequestShizuku,
                     endActions = {
                         Icon(
                             imageVector = MiuixIcons.Basic.ArrowRight,
                             contentDescription = null,
                         )
+                    },
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
+                BasicComponent(
+                    title = "请求授权",
+                    summary = "在 Shizuku 弹窗里点允许",
+                    enabled = shizukuState == ShizukuBridge.State.NO_PERMISSION,
+                    onClick = onRequestShizuku,
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
+                BasicComponent(
+                    title = "重新检测",
+                    summary = "自动选择：Root 优先，其次是 Shizuku",
+                    onClick = { scope.launch { state.detect(BackendKind.NONE) } },
+                    endActions = {
+                        Icon(imageVector = MiuixIcons.Refresh, contentDescription = null)
                     },
                 )
             }
