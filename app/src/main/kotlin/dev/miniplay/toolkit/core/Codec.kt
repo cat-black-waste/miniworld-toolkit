@@ -11,10 +11,10 @@ object Codec {
     private const val DELTA = 0x9E3779B9.toInt()
 
     private val KEY_BYTES = byteArrayOf(
-        0xB4, 0x8E.toByte(), 0x6E, 0xF4.toByte(),
-        0x4E, 0xD1.toByte(), 0x3E, 0xEE.toByte(),
-        0x60, 0x61, 0x41, 0x75,
-        0x0E, 0x72, 0x9C.toByte(), 0xF4.toByte(),
+        0xB4.toByte(), 0x8E.toByte(), 0x6E.toByte(), 0xF4.toByte(),
+        0x4E.toByte(), 0xD1.toByte(), 0x3E.toByte(), 0xEE.toByte(),
+        0x60.toByte(), 0x61.toByte(), 0x41.toByte(), 0x75.toByte(),
+        0x0E.toByte(), 0x72.toByte(), 0x9C.toByte(), 0xF4.toByte(),
     )
 
     private const val MW_TABLE = "Vg21WQ5KdRt0yNpcr9m4O3PoHaZvsLeCY8FjSwiTkUbuEBIJlAG7fqXM6xDnzh-;"

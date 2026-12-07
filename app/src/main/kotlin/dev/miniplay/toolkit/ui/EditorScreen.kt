@@ -50,9 +50,9 @@ fun EditorScreen(
     var loading by remember { mutableStateOf(true) }
     var reloadKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(entry.path, reloadKey) {
+    LaunchedEffect(entry.fullPath, reloadKey) {
         loading = true
-        doc = withContext(Dispatchers.IO) { FileEditor.open(entry.path) }
+        doc = withContext(Dispatchers.IO) { FileEditor.open(entry.fullPath) }
         loading = false
     }
 

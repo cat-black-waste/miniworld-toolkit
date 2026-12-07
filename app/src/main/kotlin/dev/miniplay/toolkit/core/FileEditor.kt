@@ -7,7 +7,7 @@ import java.util.Locale
  *
  * 迷你世界常见的落盘形态：
  * - 纯文本：`.lua` / `.json` / `.txt` / `allocatedidid.json`
- * - 自定义 base64 + XXTEA：`mods/list_manifest.json`、`ss/vardata/*.data`
+ * - 自定义 base64 + XXTEA：`mods/list_manifest.json`，以及 `ss/vardata` 下的 `.data`
  * - FlatBuffers / 二进制：`*.fb`、`*.r`
  *
  * 写回时先备份 `.bak`，写完再解码校验；校验失败就回滚，避免把存档写坏。
