@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import dev.miniplay.toolkit.ToolkitState
 import dev.miniplay.toolkit.core.FileEditor
 import dev.miniplay.toolkit.core.MiniWorld
+import dev.miniplay.toolkit.core.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +50,7 @@ fun EditorScreen(
     var doc by remember { mutableStateOf<FileEditor.Doc?>(null) }
     var loading by remember { mutableStateOf(true) }
     var reloadKey by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(entry.fullPath, reloadKey) {
         loading = true
@@ -68,6 +70,30 @@ fun EditorScreen(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
             TextButton(text = "返回", onClick = onClose)
+            TextButton(
+                text = "导出",
+                onClick = {
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            Shell.mkdirs("/sdcard/Download/DSH-Go") &&
+                                Shell.exec(
+                                    "cp ${Shell.quote(entry.fullPath)} /sdcard/Download/DSH-Go/ 2>/dev/null && echo 1 || echo 0",
+                                ).output.trim() == "1"
+                        }
+                        state.notify(if (ok) "已导出到 Download/DSH-Go" else "导出失败")
+                    }
+                },
+            )
+            TextButton(
+                text = "删除",
+                onClick = {
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { Shell.remove(entry.fullPath) }
+                        state.notify(if (ok) "已删除 ${entry.name}" else "删除失败")
+                        if (ok) onClose()
+                    }
+                },
+            )
             Spacer(Modifier.weight(1f))
             TextButton(text = "重新读取", onClick = { reloadKey++ })
         }

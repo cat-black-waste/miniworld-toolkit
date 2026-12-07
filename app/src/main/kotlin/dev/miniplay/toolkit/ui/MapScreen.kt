@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import dev.miniplay.toolkit.ToolkitState
 import dev.miniplay.toolkit.core.MapScanner
 import dev.miniplay.toolkit.core.MiniWorld
+import dev.miniplay.toolkit.core.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -202,7 +203,7 @@ private fun MapDetail(
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Metric("描述文件", if (folder.hasDesc) "wdesc.fb" else "缺失", Modifier.weight(1f))
+                        Metric("描述", if (!folder.name.isNullOrBlank()) "已解析" else "缺失", Modifier.weight(1f))
                         Metric("地图 ID", folder.id, Modifier.weight(1f))
                     }
                 }
