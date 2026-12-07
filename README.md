@@ -36,12 +36,10 @@
 需要 JDK 21 和 Android SDK Platform 37.2。
 
 ```bash
-./gradlew :app:assembleDebug     # 调试包
-./gradlew :app:assembleRelease   # R8 压缩 + 资源收缩
+./gradlew :app:assembleRelease   # 唯一产物：R8 压缩 + 资源收缩
 ```
 
-CI 在 GitHub Actions 的 `ubuntu-latest` 上同时跑 debug 和 release，产物在 run 页面的
-Artifacts 里。
+CI 在 GitHub Actions 的 `ubuntu-latest` 上只构建 release，产物在 run 页面的 Artifacts 里。
 
 体积优化：release 开启 `isMinifyEnabled` + `isShrinkResources`，ProGuard 只保留 Shizuku
 的 AIDL 表面。

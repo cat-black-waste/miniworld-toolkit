@@ -1,13 +1,12 @@
-# Shizuku API surface is reached through Binder and AIDL; keep it intact.
+# Shizuku 的执行入口通过反射访问，类名与方法必须原样保留。
 -keep class rikka.shizuku.** { *; }
 -keep interface rikka.shizuku.** { *; }
 -dontwarn rikka.shizuku.**
 
-# The toolkit loads bundled Lua scripts by asset name at runtime.
--keepclassmembers class dev.miniplay.toolkit.** {
-    <init>(...);
+# 反射查找的私有方法不能被裁剪或改名。
+-keepclassmembers class rikka.shizuku.Shizuku {
+    static *** newProcess(...);
 }
 
-# Compose keeps its own rules; only silence the optional annotation jars.
 -dontwarn org.jetbrains.annotations.**
 -dontwarn kotlinx.coroutines.debug.**

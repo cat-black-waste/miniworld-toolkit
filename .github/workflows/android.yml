@@ -37,22 +37,19 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
       - name: Resolve dependencies
-        run: ./gradlew :app:dependencies --configuration debugRuntimeClasspath --no-daemon
-
-      - name: Assemble debug
-        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
+        run: ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon
 
       - name: Assemble release with R8
         run: ./gradlew :app:assembleRelease --stacktrace --no-daemon
 
-      - name: Report APK sizes
+      - name: Report APK
         run: |
-          ls -lh app/build/outputs/apk/debug/*.apk || true
-          ls -lh app/build/outputs/apk/release/*.apk || true
+          ls -lh app/build/outputs/apk/release/
+          find app/build/outputs/mapping/release -name "*.txt" -maxdepth 1 2>/dev/null | head -5 || true
 
-      - name: Upload APKs
+      - name: Upload release APK
         uses: actions/upload-artifact@v7
         with:
-          name: miniworld-toolkit
-          path: app/build/outputs/apk/*/*.apk
+          name: miniworld-toolkit-release
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error

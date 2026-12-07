@@ -66,9 +66,25 @@ object Shell {
 
     private fun startProcess(cmd: String): Process? = when (kind) {
         BackendKind.ROOT -> ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
-        BackendKind.SHIZUKU -> Shizuku.newProcess(arrayOf("sh", "-c", cmd), null, null)
+        BackendKind.SHIZUKU -> shizukuProcess(cmd)
         BackendKind.NONE -> null
     }
+
+    /**
+     * Shizuku 13.x 把 newProcess 收成了私有方法，公开接口只剩权限与 binder。
+     * 这里用反射取回同一个方法；失败就当通道不可用，不影响 Root。
+     */
+    private fun shizukuProcess(cmd: String): Process? = runCatching {
+        val arrayClass = emptyArray<String>().javaClass
+        val method = Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            arrayClass,
+            arrayClass,
+            String::class.java,
+        )
+        method.isAccessible = true
+        method.invoke(null, arrayOf("sh", "-c", cmd), null, null) as? Process
+    }.getOrNull()
 
     private fun readProcess(proc: Process, timeoutMs: Long): ExecResult {
         val buffer = StringBuilder()
